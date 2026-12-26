@@ -357,6 +357,109 @@ async function runImport() {
   $('#import-cancel-2').hidden = false; $('#import-cancel-2').textContent = 'Done';
 }
 
+// ---------- importing from Voicemod ----------
+let vmPreview = null;   // { src, button } while a preview plays
+
+function stopVmPreview() {
+  if (!vmPreview) return;
+  const p = vmPreview; vmPreview = null;
+  p.button.textContent = '▶';
+  try { p.src.stop(); } catch { /* already ended */ }
+}
+async function decodeVm(id) {
+  const bytes = await window.api.voicemodRead(id);
+  if (!bytes) throw new Error('gone');
+  const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  return new OfflineAudioContext(2, 1, 48000).decodeAudioData(ab);
+}
+async function previewVm(id, button) {
+  const wasThis = vmPreview && vmPreview.button === button;
+  stopVmPreview();
+  if (wasThis) return;
+  try {
+    const buf = await decodeVm(id);
+    if (!audio.spk || $('#vm-modal').hidden) return;
+    stopVmPreview();
+    if (audio.spk.state !== 'running') audio.spk.resume();
+    const src = audio.spk.createBufferSource();
+    src.buffer = buf;
+    src.connect(audio.spkSounds);   // speakers only, never the virtual mic
+    src.onended = () => { if (vmPreview && vmPreview.src === src) stopVmPreview(); };
+    vmPreview = { src, button };
+    button.textContent = '■';
+    src.start();
+  } catch { toast('That sound could not be played.'); }
+}
+
+const vmBoxes = () => [...document.querySelectorAll('#vm-list input[type=checkbox]:not(:disabled)')];
+function updateVmButtons() {
+  const boxes = vmBoxes(), n = boxes.filter((b) => b.checked).length;
+  $('#vm-go').textContent = n === 1 ? 'Import 1 sound' : `Import ${n} sounds`;
+  $('#vm-go').disabled = n === 0;
+  $('#vm-all').textContent = n && n === boxes.length ? 'Select none' : 'Select all';
+  $('#vm-all').disabled = !boxes.length;
+}
+
+async function openVoicemod() {
+  stopVmPreview();
+  $('#vm-modal').hidden = false;
+  $('#vm-result').hidden = true;
+  $('#vm-cancel').textContent = 'Cancel';
+  const { sounds, paidSkipped } = await window.api.voicemodList();
+  const list = $('#vm-list');
+  list.textContent = '';
+  const rows = sounds.map((v, i) => {
+    const row = document.createElement('div'); row.className = 'import-item' + (v.dup ? ' dup' : ''); row.dataset.id = v.id;
+    const box = document.createElement('input'); box.type = 'checkbox'; box.setAttribute('aria-label', 'Import this sound');
+    box.addEventListener('change', updateVmButtons);
+    const play = document.createElement('button'); play.className = 'vm-play'; play.textContent = '▶'; play.title = 'Preview';
+    play.addEventListener('click', () => previewVm(v.id, play));
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const name = document.createElement('input'); name.type = 'text'; name.className = 'vm-name'; name.maxLength = 80;
+    name.value = v.name || `Voicemod sound ${i + 1}`; name.setAttribute('aria-label', 'Name');
+    const sub = document.createElement('div'); sub.className = 'sub';
+    const describe = (len) => { sub.textContent = [len, 'saved ' + new Date(v.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+      v.name ? '' : 'name unknown, preview it to check', v.dup ? 'already in your library' : ''].filter(Boolean).join(' · '); };
+    describe('');
+    meta.append(name, sub);
+    row.append(box, play, meta);
+    list.append(row);
+    return { v, row, box, play, sub, describe };
+  });
+  $('#vm-summary').textContent = (sounds.length
+    ? `${sounds.length === 1 ? '1 sound' : `${sounds.length} sounds`} saved by Voicemod on this computer. Pick the ones to copy into your library.`
+    : 'Voicemod hasn’t saved any sounds on this computer yet. It saves a sound when you play it.') +
+    (paidSkipped ? ` ${paidSkipped} paid sound${paidSkipped === 1 ? ' was' : 's were'} left out.` : '');
+  updateVmButtons();
+  fillVmLengths(rows);   // not awaited: the list is usable straight away
+}
+// Fill in lengths one at a time; a file that won't decode can't be imported.
+async function fillVmLengths(rows) {
+  for (const r of rows) {
+    if (!r.row.isConnected) return;
+    try { r.describe((await decodeVm(r.v.id)).duration.toFixed(1) + ' s'); }
+    catch { r.row.classList.add('bad'); r.box.checked = false; r.box.disabled = true; r.play.disabled = true; r.sub.textContent = 'This file can’t be read as audio.'; updateVmButtons(); }
+  }
+}
+function closeVoicemod() { stopVmPreview(); $('#vm-modal').hidden = true; }
+
+async function importVoicemod() {
+  const picks = vmBoxes().filter((b) => b.checked).map((b) => { const row = b.closest('.import-item'); return { id: row.dataset.id, name: row.querySelector('.vm-name').value }; });
+  if (!picks.length) return;
+  $('#vm-go').disabled = true;
+  const r = await window.api.voicemodImport(picks);
+  await openVoicemod();   // refresh, so imported sounds show as already in the library
+  const out = $('#vm-result');
+  out.hidden = false; out.textContent = '';
+  const line = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; out.append(d); };
+  if (r.added.length) line('okline', `Added ${r.added.length} sound${r.added.length === 1 ? '' : 's'}.`);
+  for (const f of r.failed) line('failline', `${f.name}: ${f.error}`);
+  $('#vm-cancel').textContent = 'Done';
+}
+
+// The button only exists for people who have Voicemod. Checked again on focus, in case it was just installed or removed.
+async function updateVoicemodButton() { $('#btn-voicemod').hidden = !(await window.api.voicemodInstalled()); }
+
 const thumbCache = new Map();   // sound id -> data URL
 async function applyThumb(card, id) {
   if (!thumbCache.has(id)) thumbCache.set(id, await window.api.readThumb(id));
@@ -557,6 +660,17 @@ function bindControls() {
   $('#import-cancel-2').addEventListener('click', closeImport);
   $('#import-review').addEventListener('click', reviewPasted);
   $('#import-go').addEventListener('click', runImport);
+  $('#btn-voicemod').addEventListener('click', openVoicemod);
+  $('#vm-refresh').addEventListener('click', openVoicemod);
+  $('#vm-cancel').addEventListener('click', closeVoicemod);
+  $('#vm-go').addEventListener('click', importVoicemod);
+  $('#vm-all').addEventListener('click', () => {
+    const boxes = vmBoxes(), all = boxes.every((b) => b.checked);
+    boxes.forEach((b) => { b.checked = !all; });
+    updateVmButtons();
+  });
+  window.addEventListener('focus', updateVoicemodButton);
+  updateVoicemodButton();
   window.api.onShareOpen((result) => openImport(result));
   window.api.onShareProgress(({ done, total, name }) => {
     if (done < total) $('#import-progress').textContent = `Importing ${done + 1} of ${total}: ${name}`;
@@ -564,7 +678,7 @@ function bindControls() {
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     closeShareMenu();
-    if (!$('#import-modal').hidden) closeImport(); else if (selecting) exitSelection();
+    if (!$('#vm-modal').hidden) closeVoicemod(); else if (!$('#import-modal').hidden) closeImport(); else if (selecting) exitSelection();
   });
   window.addEventListener('blur', closeShareMenu);
   $('#btn-extension-store').addEventListener('click', () => window.api.openExtensionStore());

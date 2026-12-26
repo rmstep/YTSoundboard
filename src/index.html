@@ -20,6 +20,7 @@
   <button id="btn-stop" class="danger">Stop all</button>
   <button id="btn-add">+ Add file</button>
   <button id="btn-import">Import link</button>
+  <button id="btn-voicemod" title="Copy sounds from the Voicemod app on this computer" hidden>Import Voicemod</button>
 </header>
 
 <main>
@@ -102,6 +103,21 @@
       <div id="import-progress" class="small" hidden></div>
       <div id="import-result" hidden></div>
       <div class="actions"><button id="import-cancel-2">Cancel</button><button id="import-go" class="bar-primary">Import</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Import from Voicemod: pick, preview and name sounds that app has saved on this computer -->
+<div id="vm-modal" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-labelledby="vm-title">
+    <h3 id="vm-title">Import from Voicemod</h3>
+    <p class="small" id="vm-summary"></p>
+    <div id="vm-list"></div>
+    <p class="small">Missing one? Play it once in Voicemod, come back here and click Refresh. Previews play only to you, not into your mic.</p>
+    <div id="vm-result" hidden></div>
+    <div class="actions">
+      <button id="vm-all">Select all</button><button id="vm-refresh">Refresh</button><div class="spacer"></div>
+      <button id="vm-cancel">Cancel</button><button id="vm-go" class="bar-primary">Import</button>
     </div>
   </div>
 </div>

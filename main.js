@@ -8,6 +8,7 @@ const yt = require('./lib/ytdlp');
 const vbcable = require('./lib/vbcable');
 const { exportForDiscord, sanitize: sanitizeName } = require('./lib/discordExport');
 const share = require('./lib/share');
+const voicemod = require('./lib/voicemod');
 const { startServer, PORT } = require('./lib/server');
 
 const SETTING_KEYS = ['micDeviceId', 'cableDeviceId', 'speakerDeviceId', 'micDeviceLabel', 'cableDeviceLabel',
@@ -360,6 +361,40 @@ if (!app.requestSingleInstanceLock()) {
         fs.copyFileSync(src, path.join(soundsDir, file));
         addSound({ name: path.parse(src).name, file });
       }
+    });
+
+    // Voicemod import: sounds that app has saved on this computer. The window only ever refers to them by id.
+    const voicemodNames = path.join(app.getPath('userData'), 'voicemod-names.json');
+    let voicemodSounds = [];
+    ipcMain.handle('voicemod:installed', () => {
+      if (!voicemod.isInstalled()) return false;
+      voicemod.learnNames(voicemodNames);   // names are only available for a while after a sound is played
+      return true;
+    });
+    ipcMain.handle('voicemod:list', () => {
+      const r = voicemod.scan(voicemodNames);
+      voicemodSounds = r.sounds;
+      const have = new Set(store.data.sounds.map((s) => s.source && s.source.voicemod));
+      return { paidSkipped: r.paidSkipped, sounds: r.sounds.map(({ id, name, savedAt }) => ({ id, name, savedAt, dup: have.has(id) })) };
+    });
+    ipcMain.handle('voicemod:read', (_e, id) => {
+      const v = voicemodSounds.find((x) => x.id === id);
+      try { return v ? fs.readFileSync(v.path) : null; } catch { return null; }
+    });
+    ipcMain.handle('voicemod:import', (_e, picks) => {
+      const added = [], failed = [];
+      for (const p of Array.isArray(picks) ? picks : []) {
+        const v = voicemodSounds.find((x) => x.id === p.id);
+        const name = String(p.name || '').trim().slice(0, 80) || 'Voicemod sound';
+        try {
+          if (!v) throw new Error('it is no longer available');
+          const file = crypto.randomUUID() + v.ext;
+          fs.copyFileSync(v.path, path.join(soundsDir, file));
+          addSound({ name, file, source: { voicemod: v.id } });
+          added.push(name);
+        } catch (e) { failed.push({ name, error: e.message }); }
+      }
+      return { added, failed };
     });
 
     ipcMain.handle('hotkeys:suspend', (_e, on) => { if (on) globalShortcut.unregisterAll(); else registerHotkeys(); });

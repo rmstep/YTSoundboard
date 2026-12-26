@@ -86,16 +86,20 @@ button.primary-inline { background: var(--ok); border-color: var(--ok); color: #
 .dialog p { margin: 0 0 12px; }
 .dialog textarea { width: 100%; resize: vertical; font: 12px Consolas, monospace; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
-#import-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+#import-list, #vm-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .import-item { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
 .import-item input { flex: none; }
 .import-item .meta { min-width: 0; flex: 1; }
 .import-item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-item .sub { color: var(--dim); font-size: 12px; }
 .import-item.dup .sub { color: var(--warn); }
-#import-result { margin-top: 8px; font-size: 13px; }
-#import-result .okline { color: var(--ok); }
-#import-result .failline { color: #ff7b80; margin-top: 4px; }
+#import-result, #vm-result { margin-top: 8px; font-size: 13px; }
+.dialog .okline { color: var(--ok); }
+.dialog .failline { color: #ff7b80; margin-top: 4px; }
+.import-item .vm-name { width: 100%; font-weight: 600; padding: 4px 8px; background: var(--bg); }
+.import-item .vm-name + .sub { margin-top: 3px; }
+.import-item .vm-play { flex: none; width: 34px; height: 34px; padding: 0; }
+.import-item.bad { opacity: .5; }
 .card .del { color: var(--dim); padding: 6px 8px; }
 .card .del:hover { color: var(--danger); border-color: var(--danger); }
 .issue { color: var(--warn); font-size: 12px; }
