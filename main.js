@@ -375,26 +375,42 @@ if (!app.requestSingleInstanceLock()) {
       const r = voicemod.scan(voicemodNames);
       voicemodSounds = r.sounds;
       const have = new Set(store.data.sounds.map((s) => s.source && s.source.voicemod));
-      return { paidSkipped: r.paidSkipped, sounds: r.sounds.map(({ id, name, savedAt }) => ({ id, name, savedAt, dup: have.has(id) })) };
+      return { paidSkipped: r.paidSkipped, scrambled: r.scrambled,
+        sounds: r.sounds.map(({ id, stem, name, kind, by, savedAt }) => ({ id, name, kind, by, savedAt, dup: have.has(id) || have.has(stem) })) };
     });
     ipcMain.handle('voicemod:read', (_e, id) => {
       const v = voicemodSounds.find((x) => x.id === id);
       try { return v ? fs.readFileSync(v.path) : null; } catch { return null; }
     });
-    ipcMain.handle('voicemod:import', (_e, picks) => {
-      const added = [], failed = [];
+    ipcMain.handle('voicemod:import', async (_e, picks, pictures) => {
+      const sounds = [], failed = [];
       for (const p of Array.isArray(picks) ? picks : []) {
         const v = voicemodSounds.find((x) => x.id === p.id);
         const name = String(p.name || '').trim().slice(0, 80) || 'Voicemod sound';
         try {
           if (!v) throw new Error('it is no longer available');
-          const file = crypto.randomUUID() + v.ext;
-          fs.copyFileSync(v.path, path.join(soundsDir, file));
-          addSound({ name, file, source: { voicemod: v.id } });
-          added.push(name);
+          const id = crypto.randomUUID();
+          fs.copyFileSync(v.path, path.join(soundsDir, id + v.ext));
+          sounds.push({ v, sound: { id, name, file: id + v.ext, key: '', volume: 1, source: { voicemod: v.id } } });
         } catch (e) { failed.push({ name, error: e.message }); }
       }
-      return { added, failed };
+      const ffmpeg = pictures && yt.findFfmpeg();
+      if (ffmpeg) {
+        let done = 0;
+        const queue = [...sounds];
+        const worker = async () => {
+          for (let x; (x = queue.shift());) {
+            if (await voicemod.savePicture(x.v, path.join(soundsDir, x.sound.id + '.jpg'), ffmpeg)) x.sound.thumb = x.sound.id + '.jpg';
+            send('voicemod-progress', { done: ++done, total: sounds.length });
+          }
+        };
+        await Promise.all(Array.from({ length: 6 }, worker));
+      }
+      // Added in one go: saving and redrawing once per sound would crawl with hundreds of them.
+      store.data.sounds.push(...sounds.map((x) => x.sound));
+      store.save();
+      broadcast();
+      return { added: sounds.length, pictures: sounds.filter((x) => x.sound.thumb).length, failed };
     });
 
     ipcMain.handle('hotkeys:suspend', (_e, on) => { if (on) globalShortcut.unregisterAll(); else registerHotkeys(); });

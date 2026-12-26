@@ -100,6 +100,9 @@ button.primary-inline { background: var(--ok); border-color: var(--ok); color: #
 .import-item .vm-name + .sub { margin-top: 3px; }
 .import-item .vm-play { flex: none; width: 34px; height: 34px; padding: 0; }
 .import-item.bad { opacity: .5; }
+.import-item[hidden] { display: none; }
+.vm-pics { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+#vm-list { max-height: 46vh; overflow-y: auto; }
 .card .del { color: var(--dim); padding: 6px 8px; }
 .card .del:hover { color: var(--danger); border-color: var(--danger); }
 .issue { color: var(--warn); font-size: 12px; }

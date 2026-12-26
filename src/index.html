@@ -112,8 +112,10 @@
   <div class="dialog" role="dialog" aria-labelledby="vm-title">
     <h3 id="vm-title">Import from Voicemod</h3>
     <p class="small" id="vm-summary"></p>
+    <div class="row"><label for="vm-filter" class="small">Show</label><select id="vm-filter"></select><div class="spacer"></div>
+      <label class="vm-pics"><input type="checkbox" id="vm-pictures" checked> Include pictures</label></div>
     <div id="vm-list"></div>
-    <p class="small">Missing one? Play it once in Voicemod, come back here and click Refresh. Previews play only to you, not into your mic.</p>
+    <p class="small">Missing one, or a name? Open its soundboard in Voicemod, play it once, then come back and click Refresh. Previews play only to you, not into your mic.</p>
     <div id="vm-result" hidden></div>
     <div class="actions">
       <button id="vm-all">Select all</button><button id="vm-refresh">Refresh</button><div class="spacer"></div>
